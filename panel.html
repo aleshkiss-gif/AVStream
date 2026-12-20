@@ -1,0 +1,53 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src http://127.0.0.1:8090; media-src http://127.0.0.1:8090"><style>
+*{box-sizing:border-box}body{margin:5vh 7vw;background:#0a1020;color:#f6f7ff;font:2.1vw sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:3vh}h1{font-size:4vw;margin:0}small{font-size:1.55vw;color:#80deca}
+input,button,a{display:inline-block;font:inherit;border:0;border-radius:1vw;background:#1d2b45;color:white;padding:1.2vw 1.8vw;text-decoration:none}
+button:focus,a:focus{background:#ffc363;color:#0a1020;outline:none}input:focus{outline:2px solid #ffc363}input{width:63%;font-size:1.85vw}
+article{background:#111c31;padding:1vw 1.6vw;border-radius:1.5vw;margin:2vh 0}article a{display:block;margin:1vh 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+p{font-size:1.72vw;line-height:1.4;color:#bdcce6}video{position:fixed;inset:0;width:100%;height:100%;background:#000}#err{color:#ffc363}
+</style></head><body>
+<header><h1>AVStream</h1><small>Без истории   /   PLAYERNAME</small></header>
+<div id="items"></div>
+<form><input aria-label="Magnet или хеш" placeholder="Magnet-ссылка или хеш раздачи" autocomplete="off" maxlength="8192"> <button>Добавить</button></form>
+<p id="err" role="status"></p>
+<button id="reload">Обновить</button> <a href="http://127.0.0.1:8090/">Панель TorrServer</a>
+<p>Кеш хранится в памяти. После закрытия потока сервер освободит его автоматически. Изменения настроек сервера в панели не сохраняются.</p>
+<script>
+const $=q=>document.querySelector(q), list=$('#items'), err=$('#err');
+async function post(data){const r=await fetch('/torrents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error();return r.json()}
+function tag(parent,type,str){let n=document.createElement(type);n.textContent=str;parent.append(n);return n}
+let previous, timer, busy=false, again=false;
+function closeVideo(v){v.onerror=v.onended=null;v.pause();v.removeAttribute('src');v.load();v.remove();refresh(true)}
+function schedule(ms){clearTimeout(timer);if(!document.hidden&&!$('video'))timer=setTimeout(()=>refresh(),ms)}
+async function refresh(force=false){
+if(document.hidden||$('video'))return;
+if(busy){again=again||force;return}
+busy=true;let next=5000;
+try{const ts=(await post({action:'list'}))||[];
+if(document.hidden||$('video'))return;
+const stamp=JSON.stringify(ts.map(t=>[t.hash,(t.file_stats||[]).map(f=>[f.id,f.path,f.length])]));
+if(!force&&stamp===previous)return;
+const first=previous===undefined, hadFocus=list.contains(document.activeElement);
+list.replaceChildren();let wait=false
+for(const t of ts){
+ if(!/^[a-f0-9]{40}$/i.test(t.hash))continue;
+ const block=tag(list,'article','');const files=(t.file_stats||[]).filter(f=>/\.(mp4|mkv|avi|m4v|mov|ts|mpeg|webm|m2ts|mpg|wmv)$/i.test(f.path)).sort((a,b)=>b.length-a.length)
+ if(!files.length){tag(block,'p',t.file_stats?.length?'Нет видеофайлов':'Загрузка списка файлов…');wait=wait||!t.file_stats?.length}
+ for(const f of files){
+ if(!(Number.isInteger(f.id)&&f.id>0))continue;
+ const a=tag(block,'a','▶   '+(f.length/1073741824).toFixed(1)+' ГиБ     '+f.path.split('/').pop());
+ a.href='/stream/video.'+f.path.split('.').pop().toLowerCase()+'?link='+t.hash+'&index='+f.id+'&play';
+ if('PLAYERNAME'==='Встроенный')a.onclick=e=>{e.preventDefault();const v=tag(document.body,'video','');v.controls=true;v.src=a.href;v.onended=()=>closeVideo(v);const fail=()=>{if(!v.isConnected)return;closeVideo(v);err.textContent='Не удалось открыть видео. Попробуйте ViMu на главном экране.'};v.onerror=fail;v.focus();v.play().catch(fail)}
+ }
+}
+if(!ts.length)tag(list,'p','Активных раздач нет. Добавьте ссылку или откройте поток из приложения с сервером 127.0.0.1:8090.')
+previous=stamp;if(wait)next=2000;
+if((first||hadFocus||force)&&document.activeElement!==$('input'))(list.querySelector('a')||$('#reload')).focus()
+}catch(e){err.textContent='Сервер запускается. Нажмите «Обновить» через несколько секунд.';previous=undefined}finally{busy=false;if(again){again=false;refresh(true)}else schedule(next)}}
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(document.hidden){const v=$('video');if(v)closeVideo(v)}else refresh()})
+window.addEventListener('focus',()=>refresh())
+$('#reload').onclick=()=>{err.textContent='';refresh(true)}
+$('form').onsubmit=async e=>{e.preventDefault();let link=$('input').value.trim();if(!/^(?:magnet:\?xt=urn:btih:|[0-9a-f]{40}$)/i.test(link)){err.textContent='Проверьте ссылку.';return}
+try{err.textContent='Подключение…';await post({action:'add',link,save_to_db:false});$('input').value='';$('input').blur();err.textContent='';refresh(true)}catch{err.textContent='Не удалось добавить раздачу.'}}
+refresh()
+</script></body></html>

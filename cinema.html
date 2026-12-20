@@ -1,0 +1,168 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src http://127.0.0.1:8090; img-src https://img.luno.ws https://image.tmdb.org"><title>hide</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fffbf3;overflow:hidden;text-shadow:0 2px 6px #000b;font:1.55vw Roboto,sans-serif;background:radial-gradient(ellipse at 82% 15%,#326079,transparent 58%),radial-gradient(ellipse at 72% 91%,#9f572f,transparent 52%),#090e1b}
+body,#photo,#shade{position:fixed;inset:0}#photo{background:center 32%/cover no-repeat;opacity:0;transition:opacity .45s}
+#shade{background:linear-gradient(90deg,rgba(4,8,16,.91),rgba(4,8,16,.52) 41%,transparent 86%),linear-gradient(0deg,#060a12 1%,rgba(5,9,16,.86) 21%,transparent 70%)}
+header{display:flex;align-items:center;justify-content:space-between}header,main,footer{position:absolute;left:6.3vw;right:6.3vw}header{top:8vh;font-size:2.1vw;font-weight:bold;letter-spacing:-.08vw}header b{color:#ffc469}header i{display:inline-block;width:1.4vw;height:1.48vw;background:#ffc469;clip-path:polygon(0 0,100% 50%,0 100%);margin-right:.72vw}
+#status{font-size:1.22vw;font-weight:500;letter-spacing:.08vw}#status:before{content:'';display:inline-block;background:#ffc469;box-shadow:0 0 1vw #ffb84c;width:.55vw;height:.55vw;border-radius:100%;margin-right:.8vw}
+main{bottom:29vh}h1{font-size:5.1vw;letter-spacing:-.13vw;line-height:1.13;margin:0 0 2vh;max-width:69vw;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;filter:drop-shadow(0 .18vw .65vw #000b)}
+#name{color:#fff6ea;font-weight:800;text-shadow:none}
+@supports (-webkit-background-clip:text){
+ #name{background-image:linear-gradient(90deg,#ffb34e 0%,#ffc565 47%,#ffe0a0 49.5%,#ffe6ae 50%,#e0e3ea 50%,#e0e3ea 100%);background-size:200% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-box-decoration-break:slice;box-decoration-break:slice}
+ body.live #name{transition:background-position .22s linear}
+}
+#info{font-size:1.6vw;font-weight:500;color:#e1e6ea;white-space:pre}
+footer,.progress{font-variant-numeric:tabular-nums}footer{bottom:8vh}.progress{display:flex;align-items:baseline;gap:1.2vw;margin-top:3.15vh;min-height:2.6vw}#pct{font-size:2.1vw;color:#ffca78;font-weight:bold}#pct:empty{display:none}#amount{font-size:1.38vw;color:#cdd5e2}
+.metrics{display:flex;gap:6.3vw}.metrics div{min-width:9vw}.metrics div:last-child{margin-left:auto;text-align:right}small{display:block;color:#aab8ca;font-size:1.22vw;margin-bottom:.75vh}strong{font-size:1.95vw;font-weight:500}
+html{height:100%;background:transparent}body{height:100%;opacity:0;background:radial-gradient(ellipse at 82% 15%,#326079,transparent 58%),radial-gradient(ellipse at 72% 91%,#9f572f,transparent 52%),#090e1b;transition:opacity .32s ease}body.live{opacity:1}
+@keyframes rise{from{transform:translateY(2.4vh);opacity:0}to{transform:none;opacity:1}}
+@keyframes curtain{from{clip-path:inset(47% 0)}to{clip-path:inset(0 0)}}
+@keyframes drift{from{transform:scale(1.015)}to{transform:scale(1.09)}}
+html.cover{background:#090e1b}
+.live{animation:curtain .62s cubic-bezier(.16,.88,.36,1) both;transition-duration:0s}
+.live #photo{animation:drift 18s ease-out both}
+.live main{animation:rise .52s .08s cubic-bezier(.2,.8,.28,1) both}
+.live header,.live footer{animation:rise .45s .16s ease-out both}
+body.out{opacity:0;transition-duration:.80s}body.out main,body.out footer,body.out header{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="photo"></div><div id="shade"></div>
+<header><span><i></i>AV<b>Stream</b></span><span id="status">Подготовка видео</span></header>
+<main><h1 id="heading"><span id="name"></span></h1><div id="info"></div>
+<div class="progress"><span id="pct"></span><span id="amount"></span></div></main>
+<footer>
+<div class="metrics"><div><small>Скорость</small><strong id="rate"></strong></div><div><small>Сиды</small><strong id="seeds"></strong></div><div><small>Активные пиры</small><strong id="peers"></strong></div><div><small>До старта</small><strong id="eta"></strong></div></div></footer>
+<script>
+const el=id=>document.getElementById(id),put=(id,val)=>el(id).textContent=val,mb=1048576;
+let closing=0,reason='show',retryAt=0,retries=0;
+function paintProgress(percent){
+ const value=Number.isFinite(percent)?Math.min(100,Math.max(0,percent)):0;
+ put('pct',percent==null?'':value+'%');
+ el('name').style.backgroundPosition=(100-value)+'% 0';
+}
+function signal(){
+ document.title=document.title===reason?reason+'2':reason
+}
+function enter(mode){
+ reason=mode;retries=0;retryAt=performance.now()+350;
+ document.documentElement.className='cover';document.body.className='live';
+ signal()
+}
+function retryIfDetached(attached){
+ if(attached!==false||!current||closing||retries>=2||performance.now()<retryAt)return;
+ // Android may fail to attach an overlay on the first attempt. Changing the
+ // title asks WebChromeClient to retry without restarting the CSS animation.
+ retries++;retryAt=performance.now()+900;signal()
+}
+function leave(last){
+ if(closing||!current)return;
+ const ready=last&&last.hash===current&&last.stat===3&&last.preload_size>0&&last.preloaded_bytes>=last.preload_size;
+ if(ready){put('status','Буфер заполнен');paintProgress(100);put('amount',(last.preload_size/mb).toFixed(0)+' МиБ в буфере');put('eta','Готово')}
+ const hold=ready?Math.min(1500,Math.max(0,20000-(performance.now()-startAt))):0;
+ closing=setTimeout(()=>{document.title='fade';document.documentElement.className='';document.body.className='live out';closing=setTimeout(()=>{closing=0;document.body.className='';current='';generation++;el('photo').style.backgroundImage='none';put('name','');paintProgress(null);put('info','');document.title='hide'},840)},hold)}
+let current='',startAt=0,generation=0,mean=0;
+function art(m,t){
+ const n=++generation,layer=el('photo');layer.style.opacity=0;layer.style.backgroundImage='none';
+ const urls=[],path=m.backdrop_path;
+ if(/^\/[a-zA-Z0-9_-]{1,140}\.(jpg|webp|png)$/.test(path))urls.push('https://img.luno.ws/t/p/w1280'+path,'https://img.luno.ws/t/p/w780'+path);
+ for(const u of [m.img,t.poster])if(/^https:\/\/(img\.luno\.ws|image\.tmdb\.org)\/t\/p\/[a-z0-9]+\/[\w-]+\.(jpg|webp|png)$/.test(u))urls.push(u);
+ function load(){if(n!==generation||!urls.length)return;const img=new Image();img.onload=()=>{if(n!==generation)return;layer.style.backgroundImage='url("'+img.src+'")';layer.style.opacity=1};img.onerror=load;img.src=urls.shift()}load()
+}
+function render(t,last,mode){
+ if(!t){leave(last);return}
+ const reveal=t.hash!==current||!!closing;
+ if(closing){clearTimeout(closing);closing=0}
+ if(t.hash!==current){startAt=performance.now();current=t.hash;mean=0;let m={};try{m=JSON.parse(t.data).movie||{}}catch{}
+ const raw=String(t.title||t.name||'').split(/[\\/]/).pop().replace(/[._]+/g,' ').trim();
+ const clean=raw.split(/\s+(?:(?:19|20)\d{2}\b|(?:IMAX|HDR10?|HEVC|UHD|4K|BluRay|WEB-DL|WEBRip|BDRemux|x26[45]|2160p?|1080p?|720p?|MKV|MP4)\b)/i)[0].replace(/\s*[[(]$/,'').trim();
+ const title=String(m.title||m.name||clean||'AVStream').trim()||'AVStream';put('name',title);
+ el('heading').style.fontSize=title.length>50?'3.5vw':title.length>28?'4.15vw':'5.1vw';
+ const label=(t.name||'')+' '+(t.title||''),min=Number(m.runtime);
+ put('info',[String(m.release_date||m.first_air_date||raw.match(/\b(?:19|20)\d{2}\b/)?.[0]||'').slice(0,4),min>0?Math.floor(min/60)+' ч '+min%60+' мин':'',/2160p|UHD|\b4K\b/i.test(label)?'4K':/1080p/i.test(label)?'1080p':'',/hevc|[xh].?265/i.test(label)?'HEVC':''].filter(Boolean).join('     ·     '));art(m,t)
+ }
+ const total=+t.preload_size||0,done=Math.min(total,+t.preloaded_bytes||0),speed=+t.download_speed||0;
+ mean=mean?mean*.68+speed*.32:speed;
+ const percent=total?Math.min(100,Math.floor(done*100/total)):0;
+ put('status',total?'Заполняем буфер':'Подключаемся к пирам');put('amount',total?(done/mb).toFixed(1).replace('.',',')+' из '+(total/mb).toFixed(0)+' МиБ':'Получаем данные фильма');paintProgress(total?percent:null);
+ put('rate',speed?(speed<1000000?Math.ceil(speed/1000)+' КБ/с':(speed/1000000).toFixed(1).replace('.',',')+' МБ/с'):'—');put('seeds',t.connected_seeders||0);put('peers',t.active_peers||0);
+ const secs=Math.ceil((total-done)/mean);put('eta',total&&speed&&secs<=120&&performance.now()-startAt>800?'≈ '+Math.max(1,secs)+' с':'—');
+ if(reveal)enter(mode)
+}
+// '3' by itself is ambiguous. It also describes the chooser and playback.
+// A partial target is evidence only if it just appeared in this session.
+// Never show over a completed buffer, a previously running film or metadata.
+let pending='',fastUntil=0,flight=null,failures=0,seenSnapshot=false;
+const states=new Map();
+function readNumber(value){
+ const n=Number(value);
+ return Number.isSafeInteger(n)&&n>=0?n:0
+}
+function observe(list,attached,external=false){
+ if(list===null)list=[];
+ if(!Array.isArray(list))throw Error('Missing torrent list');
+ const at=performance.now(),seen=new Set(),waiting=[];
+ let live=null,fresh=null,last;
+ for(const raw of list){
+  if(typeof raw?.hash!=='string'||!raw.hash||seen.has(raw.hash))continue;
+  const hash=raw.hash;seen.add(hash);
+  const stat=/^[0-5]$/.test(String(raw.stat))?Number(raw.stat):-1;
+  const size=readNumber(raw.preload_size),done=readNumber(raw.preloaded_bytes);
+  const t={...raw,stat,preload_size:size,preloaded_bytes:done};
+  if(hash===current)last=t;
+  const previous=states.get(hash);
+  const state=previous||{phase:'new',lastProgress:at,done:0};
+  states.set(hash,state);
+  const old=state.phase;
+  const partial=stat===3&&size>0&&done<size;
+  const choosing=(stat===0||stat===1||stat===3)&&!size&&!done;
+  if(external){
+   // The foreground client owns this launch. Don't reopen on cancellation.
+   state.phase='blocked';
+  }else if(stat===2){
+   if(old!=='blocked')state.phase='show';
+  }else if(partial&&((old==='new'&&seenSnapshot)||old==='picker'||old==='buffer')){
+   if(old!=='buffer'||done>state.done)state.lastProgress=at;
+   // An inferred start must not cover an already playing film on stale data.
+   state.phase=at-state.lastProgress<4000?'buffer':'spent';
+  }else if(choosing&&(['new','picker'].includes(old)||stat===0||stat===1)){
+   state.phase='picker';waiting.push(hash);
+  }else if(old!=='blocked'||!partial){
+   state.phase='spent';
+  }
+  state.done=done;
+  if(state.phase==='show'||state.phase==='buffer'){
+   if(hash===current&&!closing&&at-startAt>=20000){state.phase='blocked';continue}
+   if(old!=='show'&&old!=='buffer')fresh={t,state};
+   if(hash===current||!live)live={t,state};
+  }
+ }
+ seenSnapshot=true;
+ for(const hash of states.keys())if(!seen.has(hash))states.delete(hash);
+ const next=waiting.sort().join(',');
+ if(next!==pending){pending=next;fastUntil=next?at+30000:0}
+ const active=fresh||live;
+ if(active){
+  // When two launches overlap, the new one wins. Never reopen the old one.
+  for(const [hash,state] of states)if(hash!==active.t.hash&&
+       (state.phase==='show'||state.phase==='buffer'))state.phase='blocked';
+  render(active.t,last,active.state.phase);
+  retryIfDetached(attached)
+ }else leave(last);
+ if(!current){
+  const mode=pending&&at<fastUntil?'armed':'hide';
+  if(document.title!==mode)document.title=mode
+ }
+}
+async function poll(attached,external=false){
+ if(flight){if(performance.now()-flight.at<1300)return;flight.ac.abort()}
+ const ac=new AbortController();flight={ac,at:performance.now()};
+ try{const r=await fetch('/torrents',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"list"}',signal:ac.signal,cache:'no-store'});
+ if(!r.ok)throw Error('Server unavailable');
+ const list=await r.json();if(flight?.ac!==ac)return;observe(list,attached,external);failures=0}
+ catch{if(flight?.ac===ac&&++failures>=2){if(current)leave();else if(document.title==='armed')document.title='hide'}}
+ finally{if(flight?.ac===ac)flight=null}
+}
+poll()
+</script></body></html>
+
+

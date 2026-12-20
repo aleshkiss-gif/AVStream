@@ -1,0 +1,13 @@
+/private/
+/dist/
+/AVStream-core-arm64
+*.apk
+*.keystore
+*.jks
+*.pem
+*.p12
+*.pfx
+*.pk8
+*.key
+.env
+local.properties

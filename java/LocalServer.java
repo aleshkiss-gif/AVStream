@@ -1,0 +1,100 @@
+package ru.aleshkiss.avstream;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import org.json.JSONArray;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.Proxy;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
+
+final class LocalServer {
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static boolean restarting;
+    enum State { STOPPED, UNKNOWN, BUSY, READY }
+    static boolean alive() {
+        Process p = StreamService.server;
+        return p != null && p.isAlive();
+    }
+    static Intent intent(Context c) {
+        return new Intent().setClassName(c,c.getPackageName()+".StreamService");
+    }
+    /** The loopback server must belong to this app. Never send titles or URLs off-device. */
+    static State probe() {
+        if (!alive()) return State.STOPPED;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection)new URL("http://127.0.0.1:8090/torrents").openConnection(Proxy.NO_PROXY);
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(1200);
+            conn.setReadTimeout(1800);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type","application/json");
+            conn.setDoOutput(true);
+            try (OutputStream out = conn.getOutputStream()) {
+                out.write("{\"action\":\"list\"}".getBytes(StandardCharsets.UTF_8));
+            }
+            if (conn.getResponseCode()!=200) return State.UNKNOWN;
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            try (InputStream input = conn.getInputStream()) {
+                byte[] buf = new byte[4096];
+                for(int n; (n=input.read(buf))!=-1;) {
+                    if (data.size()+n>2097152) return State.UNKNOWN;
+                    data.write(buf,0,n);
+                }
+            }
+            JSONArray items = new JSONArray(data.toString("UTF-8"));
+            for (int i=0;i<items.length();i++) {
+                int state = items.getJSONObject(i).getInt("stat");
+                if (state!=4 && state!=5) return State.BUSY;
+            }
+            return State.READY;
+        } catch(Exception e) { return State.UNKNOWN; }
+        finally { if(conn!=null) conn.disconnect(); }
+    }
+    static void inspect(Consumer<State> cb) {
+        new Thread(() -> {
+            State state = probe();
+            MAIN.post(() -> cb.accept(state));
+        },"AVStream-probe").start();
+    }
+    static void restart(Context context, Consumer<String> callback) {
+        if (restarting) return;
+        Context c = context.getApplicationContext();
+        Process old = StreamService.server;
+        restarting = true;
+        try { c.stopService(intent(c)); }
+        catch (RuntimeException e) {
+            restarting = false;
+            callback.accept("Не удалось остановить сервер");
+            return;
+        }
+        // Keep the restart independent of the settings screen's lifecycle.
+        MAIN.postDelayed(new Runnable() {
+            int steps = 0;
+            public void run() {
+                if (old!=null && old.isAlive() && steps++<40) { MAIN.postDelayed(this,100); return; }
+                try { c.startForegroundService(intent(c)); }
+                catch (RuntimeException e) {
+                    restarting = false;
+                    callback.accept("Откройте AVStream заново для запуска сервера");
+                    return;
+                }
+                checkStart(6,callback);
+            }
+        },250);
+    }
+    private static void checkStart(int tries, Consumer<String> cb) {
+        MAIN.postDelayed(() -> inspect(s -> {
+            if ((s==State.UNKNOWN || s==State.STOPPED) && tries>1) { checkStart(tries-1,cb); return; }
+            restarting = false;
+            cb.accept(s==State.READY || s==State.BUSY ? "Сервер перезапущен" : "Нет ответа от сервера");
+        }),550);
+    }
+}

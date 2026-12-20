@@ -1,0 +1,5 @@
+# The generated Go routes contain ETags for the original bytes of these files.
+web/pages/template/pages/** -text
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
