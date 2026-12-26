@@ -16,7 +16,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 function requireThat(ok, why) { if (!ok) throw Error(why) }
 
 const usage = [
-  'node publish.mjs --apk AVStream-1.8.2.apk --version 1.8.2 --code 22',
+  'node publish.mjs --apk AVStream-1.8.3.apk --version 1.8.3 --code 23',
   'Без --publish выполняется только проверка локальных файлов.',
   'Для публикации в ' + repository + ' дополнительно укажите',
   '--publish --notes notes.txt --reviewed-source https://github.com/' + repository + '/tree/<SHA>',

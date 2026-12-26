@@ -60,10 +60,9 @@ func (t *Torrent) preload(index int, size int64, mode string, id int64) {
 	// drop() (Close, "drop all torrents" in SetSettings) sets t.Torrent to nil at any moment,
 	// and "drop all torrents" leaves Stat as is. Use only this pointer below: it stays valid after Drop.
 	torrent := t.Torrent
-	var run *launchRun
+	var run *state.Startup
 	if id > 0 {
-		run = &launchRun{file: index, began: time.Now(), Startup: state.Startup{ID: id, Mode: mode, GetMS: -1, FirstMS: -1, FullMS: -1}}
-		run.Capacity = int64(settings.BTsets.CacheSize)
+		run = &state.Startup{ID: id, Mode: mode}
 	}
 	t.launch = run
 	t.Stat = state.TorrentPreload
@@ -340,7 +339,6 @@ func (t *Torrent) preload(index int, size int64, mode string, id int64) {
 	finalStat := t.Stat
 	if run != nil && preloadErr == nil && finalStat == state.TorrentPreload && offset >= readerStartEnd {
 		run.Done = true
-		run.FullMS = time.Since(run.began).Milliseconds()
 	}
 	t.muTorrent.Unlock()
 

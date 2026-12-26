@@ -10,8 +10,8 @@ p{font-size:1.72vw;line-height:1.4;color:#bdcce6}video{position:fixed;inset:0;wi
 <div id="items"></div>
 <form><input aria-label="Magnet или хеш" placeholder="Magnet-ссылка или хеш раздачи" autocomplete="off" maxlength="8192"> <button>Добавить</button></form>
 <p id="err" role="status"></p>
-<button id="reload">Обновить</button> <a href="http://127.0.0.1:8090/">Панель TorrServer</a>
-<p>Кеш хранится в памяти. После закрытия потока сервер освободит его автоматически. Изменения настроек сервера в панели не сохраняются.</p>
+<button id="reload">Обновить</button>
+
 <script>
 const $=q=>document.querySelector(q), list=$('#items'), err=$('#err');
 async function post(data){const r=await fetch('/torrents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error();return r.json()}
@@ -40,7 +40,7 @@ for(const t of ts){
  if('PLAYERNAME'==='Встроенный')a.onclick=e=>{e.preventDefault();const v=tag(document.body,'video','');v.controls=true;v.src=a.href;v.onended=()=>closeVideo(v);const fail=()=>{if(!v.isConnected)return;closeVideo(v);err.textContent='Не удалось открыть видео. Попробуйте ViMu на главном экране.'};v.onerror=fail;v.focus();v.play().catch(fail)}
  }
 }
-if(!ts.length)tag(list,'p','Активных раздач нет. Добавьте ссылку или откройте поток из приложения с сервером 127.0.0.1:8090.')
+if(!ts.length)tag(list,'p','Вставьте ссылку или откройте видео из каталога.')
 previous=stamp;if(wait)next=2000;
 if((first||hadFocus||force)&&document.activeElement!==$('input'))(list.querySelector('a')||$('#reload')).focus()
 }catch(e){err.textContent='Сервер запускается. Нажмите «Обновить» через несколько секунд.';previous=undefined}finally{busy=false;if(again){again=false;refresh(true)}else schedule(next)}}

@@ -44,7 +44,7 @@ const service={type:S,super:Svc,access:1,interfaces:[],fields:[{name:'server',ty
  newObj(6,NB);init(NB,[Ctx,Str],[6,p,0])
  num(7,0x7f010002);call(NB,'setSmallIcon',NB,[I],[6,7])
  call(NB,'setContentTitle',NB,[Seq],[6,1])
- text(7,'Локальный сервер · 127.0.0.1:8090');call(NB,'setContentText',NB,[Seq],[6,7])
+ text(7,'Сервер запущен');call(NB,'setContentText',NB,[Seq],[6,7])
  call(NB,'build',N,[],[6],7);num(8,41);call(Svc,'startForeground',V,[I,N],[p,8,7])
  call(Ctx,'getFilesDir',File,[],[p],5);text(4,'session-v12');newObj(1,File);init(File,[File,Str],[1,5,4]);call(File,'mkdirs',Z,[],[1]);call(File,'getAbsolutePath',Str,[],[1],2)
  text(3,'settings.json');newObj(4,File);init(File,[File,Str],[4,1,3]);call(File,'exists',Z,[],[4],5)
@@ -319,7 +319,6 @@ method('onReceivedTitle',V,[WV,Str],api=>{
  const {p,get,call,stat,num,text,cast,label,branch,ret,trap,w,init,newObj}=api
  get(0,Cinema,'screen',WV);branch(0x33|14<<12,'end')
  label('try');text(0,'armed');call(Str,'equals',Z,[O],[0,15],1);branch(0x38|1<<8,'fadeCheck')
- text(1,'AVStream');text(2,'Cinema armed');stat(Log,'i',I,[Str,Str],[1,2])
  get(2,Cinema,'handler',Handler);get(3,Cinema,'ticker',Ticker);branch(0x38|3<<8,'end')
  call(Handler,'removeCallbacks',V,[Run],[2,3]);w(0x0416,25)
  call(Handler,'postDelayed',Z,[Run,'J'],[2,3,4,5])
@@ -334,7 +333,6 @@ method('onReceivedTitle',V,[WV,Str],api=>{
  text(0,'buffer2');call(Str,'equals',Z,[O],[0,15],1);branch(0x38|1<<8,'off')
  label('display')
  // All accepted titles are constants. Do not log any file, URL, hash or movie name.
- text(1,'AVStream');text(2,'Cinema request ');call(Str,'concat',Str,[Str],[2,15],2);stat(Log,'i',I,[Str,Str],[1,2])
  num(10,1)
  label('surface')
  get(1,Magnet,'owner',Act);branch(0x39|1<<8,'off')
@@ -362,11 +360,10 @@ method('onReceivedTitle',V,[WV,Str],api=>{
  label('renew');call(View,'removeCallbacks',Z,[Run],[14,p])
  w(0x16|6<<8,15500);branch(0x38|10<<8,'watchdog')
  call(View,'setTag',V,[O],[14,15])
- text(1,'AVStream');text(2,'Cinema attached');stat(Log,'i',I,[Str,Str],[1,2])
  w(0x16|6<<8,21000)
  label('watchdog');call(View,'postDelayed',Z,[Run,'J'],[14,p,6,7]);label('end');ret()
  label('err');w(0x0d);text(1,'AVStream');text(2,'Cinema window');stat(Log,'e',I,[Str,Str,'Ljava/lang/Throwable;'],[1,2,0])
- label('off');text(1,'AVStream');text(2,'Cinema hidden');stat(Log,'i',I,[Str,Str],[1,2])
+ label('off');
  call(View,'removeCallbacks',Z,[Run],[14,p]);stat(Cinema,'hide',V,[],[]);ret();trap('try','end','err')
 }),
 method('watch',V,[Ctx],api=>{
@@ -410,12 +407,11 @@ const magnet={type:Magnet,super:Act,access:1,interfaces:[],fields:[{name:'owner'
   call(Act,'getReferrer',Uri,[],[p],1);branch(0x38|1<<8,'extras')
   call(Uri,'toString',Str,[],[1],2);text(1,'android-app://top.rootu.prisma');call(Str,'equals',Z,[O],[1,2],3)
   branch(0x38|3<<8,'extras');text(1,'prisma');set('from',1)
-  text(1,'AVStream');text(2,'External source Prisma');stat(Log,'i',I,[Str,Str],[1,2])
   label('extras')
   for(const key of ['title','poster','data','android.intent.extra.TITLE','name','backdrop','image']){
    text(1,key);call(Intent,'getStringExtra',Str,[Str],[11,1],2);branch(0x38|2<<8,'skip'+key)
    call(Str,'length',I,[],[2],3);num(4,key==='data'?65536:2048);branch(0x36|3<<8|4<<12,'skip'+key)
-   set(key,2);text(4,'AVStream');text(5,'External field '+key);stat(Log,'i',I,[Str,Str],[4,5]);label('skip'+key)
+   set(key,2);label('skip'+key)
   }
   playerRead(api,p,4);set('player',4)
   text(1,'cinema.mode');act(api,'read',Str,[Ctx,Str],[p,1],2);set('cinema',2)
@@ -431,14 +427,11 @@ const magnet={type:Magnet,super:Act,access:1,interfaces:[],fields:[{name:'owner'
   num(5,0);for(const n of ['setAllowFileAccess','setAllowContentAccess','setDomStorageEnabled','setMediaPlaybackRequiresUserGesture'])call(WS,n,V,[Z],[4,5])
   num(5,2);call(WS,'setCacheMode',V,[I],[4,5])
   newObj(4,Links);init(Links,[],[4]);call(WV,'setWebViewClient',V,[WC],[3,4])
-  const timing=pkg+'StartupLog;'
-  newObj(4,timing);init(timing,[],[4]);call(WV,'setWebChromeClient',V,[CC],[3,4])
   call(Act,'setContentView',V,[View],[p,3])
   num(4,1);call(View,'setFocusableInTouchMode',V,[Z],[3,4]);call(View,'requestFocus',Z,[],[3])
   text(4,pageStart);call(Str,'concat',Str,[Str],[4,13],5);text(4,pageEnd);call(Str,'concat',Str,[Str],[5,4],5)
   text(4,'http://127.0.0.1:8090/');text(6,'text/html');text(7,'UTF-8');num(8,0)
   w(0x0674,api.ref.method(WV,'loadDataWithBaseURL',V,[Str,Str,Str,Str,Str]),3)
-  text(1,'AVStream');text(2,'External start');stat(Log,'i',I,[Str,Str],[1,2])
   label('end');ret()
   label('error');w(0x0d);text(1,'AVStream');text(2,'External launch failed');stat(Log,'e',I,[Str,Str],[1,2])
   label('stop');call(Act,'finish',V,[],[p]);ret();trap('try','end','error')

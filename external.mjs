@@ -86,18 +86,10 @@ function externalClient(payload){
   if(t?.hash?.toLowerCase()!==link.hash)throw Error('wrong stream')
   return t
  }
- let opened=0,peerSeen=false
- function mark(stage,from,bytes=0){
-  console.info('AVStart '+stage+' '+Math.round(performance.now()-from)+' '+bytes)
- }
- function peer(t){
-  if(!peerSeen && Number(t?.active_peers)>0){peerSeen=true;mark('peer',opened)}
- }
  function play(){
   if(stopped||sending||document.hidden||!selected)return
   const path=selected+'&play'
   sending=true
-  mark('handoff',opened)
   if(input.player==='Встроенный'){
    const v=document.createElement('video');v.src=path;v.controls=true;v.autoplay=true
    v.onerror=()=>{v.onerror=null;v.remove();failed('Не удалось открыть видео','Проверь выбор плеера в AVStream',play)}
@@ -115,7 +107,6 @@ function externalClient(payload){
   let result,fail=false,complete=false
   const mode=['fast','stable'].includes(input.mode)?input.mode:'balanced'
   const run=Date.now()
-  mark('select',opened,run)
   request(selected+'&preload&stat&startup='+mode+'&run='+run,null,125000).then(t=>{if(t?.hash?.toLowerCase()===link.hash){result=t;complete=true}else fail=true},()=>{fail=true})
   const begin=performance.now()
   while(valid(n)&&performance.now()-begin<125000){
@@ -124,7 +115,6 @@ function externalClient(payload){
    try{t=complete&&result?result:await state()}catch{}
    if(!valid(n))return
    if(t?.hash?.toLowerCase()===link.hash){
-    peer(t)
     const current=t.startup?.id===run && t.startup.mode===mode
     const early=current && mode!=='stable' && t.startup.early>0 && t.startup.head>=t.startup.early
     const target=current?Math.min(file.length,Number(early?t.startup.early:t.preload_size)||0):0
@@ -132,7 +122,6 @@ function externalClient(payload){
     show({...t,preloaded_bytes:Math.min(bytes,target),preload_size:target})
     if(current && target>0 && ((early && [2,3].includes(Number(t.stat))) || (t.startup.done && Number(t.stat)===3))){
      paintProgress(100);put('status','Буфер заполнен');put('eta','Готово')
-     mark('buffer',begin,target)
      if(valid(n))play()
      return
     }
@@ -140,13 +129,11 @@ function externalClient(payload){
    }
    await sleep(160)
   }
-  if(valid(n))failed('Не удалось заполнить буфер','Проверь доступность раздачи',beginLoad)
+  if(valid(n))failed('Не удалось загрузить видео','Проверь доступность раздачи',beginLoad)
  }
  async function beginLoad(){
   const n=++seq;const started=performance.now()
-  opened=started;peerSeen=false
-  mark('begin',opened)
-  message('Подключаемся к пирам','Получаем список файлов')
+  message('Подключаемся','Получаем список файлов')
   let t
   for(let retry=0;retry<7&&valid(n);retry++){
    try{
@@ -159,9 +146,7 @@ function externalClient(payload){
   if(!valid(n))return
   if(t?.hash?.toLowerCase()!==link.hash){failed('Раздача недоступна','Проверь, запущен ли сервер AVStream',beginLoad);return}
   while(valid(n)&&performance.now()-started<65000){
-   peer(t)
    if(t?.file_stats?.length){
-    mark('metadata',opened)
     const files=playableFiles(t.file_stats)
     if(!files.length){failed('Нет видеофайлов','Нажми «Назад» для выбора другой раздачи');return}
     if(!movie.title){
@@ -171,12 +156,12 @@ function externalClient(payload){
     if(files.length===1){prepare(files[0]);return}
     message('Выбор файла','Выбери серию и нажми OK');choose(files,prepare);return
    }
-   show(t);message('Подключаемся к пирам','Получаем список файлов')
+   show(t);message('Подключаемся','Получаем список файлов')
    await sleep(460)
    if(!valid(n))return
    try{t=await state()}catch{}
   }
-  if(valid(n))failed('Нет ответа от пиров','Попробуй другую раздачу или повтори попытку',beginLoad)
+  if(valid(n))failed('Нет соединения','Попробуй другую раздачу или повтори попытку',beginLoad)
  }
  if(!trustedHint||simple)base.poster=''
  show(base)

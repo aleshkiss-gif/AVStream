@@ -28,32 +28,6 @@ final class LocalServer {
     }
     /** The loopback server must belong to this app. Never send titles or URLs off-device. */
     static State probe() {
-        return probe(null,0);
-    }
-    static final class Sample {
-        long filled,capacity,first=-1,get=-1,full=-1,max;
-        int peers,seeds,heads,gets,ranges,errors;
-        double speed;
-        String mode;
-        boolean found;
-        void capture(JSONObject t, JSONObject s){
-            speed=t.optDouble("download_speed",0);
-            peers=t.optInt("active_peers"); seeds=t.optInt("connected_seeders");
-            filled=t.optLong("preloaded_bytes"); capacity=s.optLong("capacity");
-            mode=s.optString("mode"); first=s.optLong("first_ms",-1);
-            get=s.optLong("get_ms",-1); full=s.optLong("full_ms",-1);
-            max=s.optLong("max_ms"); heads=s.optInt("heads"); gets=s.optInt("gets");
-            ranges=s.optInt("ranges"); errors=s.optInt("errors"); found=true;
-        }
-    }
-    static void sample(long run, Consumer<Sample> cb){
-        new Thread(() -> {
-            Sample data=new Sample();
-            probe(data,run);
-            MAIN.post(() -> cb.accept(data));
-        },"AVStream-stats").start();
-    }
-    private static State probe(Sample dataOut,long run) {
         if (!alive()) return State.STOPPED;
         HttpURLConnection conn = null;
         try {
@@ -82,8 +56,6 @@ final class LocalServer {
                 JSONObject t=items.getJSONObject(i);
                 int state = t.getInt("stat");
                 if (state!=4 && state!=5) busy=true;
-                JSONObject s=t.optJSONObject("startup");
-                if(dataOut!=null && run>0 && s!=null && s.optLong("id")==run)dataOut.capture(t,s);
             }
             return busy?State.BUSY:State.READY;
         } catch(Exception e) { return State.UNKNOWN; }

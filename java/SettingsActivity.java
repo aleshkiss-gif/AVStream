@@ -18,10 +18,9 @@ import java.util.*;
 
 public final class SettingsActivity extends Activity {
     private static final String[] PLAYERS = {"ViMu","Встроенный","Выбор Android"};
-    private static final int[] SIZES = {224,1024,2048,4096,6144,8192,10240,12288};
     private static final int WHITE=0xfff8f6ee, SOFT=0xffb3bfd4, GOLD=0xffffc466,
       MINT=0xff8adbc4, NAVY=0xff131621, INK=0xff1c2537, RIM=0xff39455c;
-    enum Page { ROOT, PLAYER, SIZE, UPDATE, DIAG, RESTART, INSTALL, MODE, STATS }
+    enum Page { ROOT, PLAYER, UPDATE, RESTART, INSTALL, MODE }
     private static final String[] MODES={"Быстрый","Сбалансированный","Стабильный"};
     private static final String[] KEYS={"fast","balanced","stable"};
     private static int modeIndex(String key){
@@ -58,8 +57,6 @@ public final class SettingsActivity extends Activity {
             if (transfer!=null) { transfer.interrupt(); transfer=null; }
             updates(false); return;
         }
-        if (page==Page.RESTART) { diagnosis(""); return; }
-        if (page==Page.STATS) { diagnosis(""); return; }
         root(restoreFocus);
     }
     private int px(float v) { return Math.round(v*scale); }
@@ -112,7 +109,6 @@ public final class SettingsActivity extends Activity {
         layout.addView(rows,px(902),px(904));
         setContentView(layout);
     }
-    private int height=100;
     private void row(String name,String value,Runnable action) {
         LinearLayout item=box(false);
         item.setFocusable(true);
@@ -135,7 +131,7 @@ public final class SettingsActivity extends Activity {
             v.animate().scaleX(focus?1.022f:1f).scaleY(focus?1.022f:1f).setDuration(125).start();
         });
         item.getOnFocusChangeListener().onFocusChange(item,false);
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,px(height));
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,px(100));
         params.setMargins(px(18),px(7),px(18),px(7));
         rows.addView(item,params);
     }
@@ -149,16 +145,9 @@ public final class SettingsActivity extends Activity {
         note.setText("Не удалось сохранить настройку");
         return false;
     }
-    private int sizeIndex() {
-        String value=read("udp.request").split(" ",2)[0];
-        for(int i=0;i<SIZES.length;i++) if(value.equals(String.valueOf(SIZES[i])))return i;
-        return 3;
-    }
-    private String size(int i){return i==0?"224 КиБ":(SIZES[i]/1024)+" МиБ";}
     private int player() {return Math.max(0,Arrays.asList(PLAYERS).indexOf(read("player.name")));}
     private void root(int target) {
         section(Page.ROOT,"Настройки","Выберите, как открывать видео и что показывать во время загрузки.");
-        height=100;
         boolean cinema="on".equals(read("cinema.mode"));
         row("Плеер",PLAYERS[player()]+"   ›",this::players);
         row("Экран загрузки",cinema?"Включён":"Выключен",() -> {
@@ -168,11 +157,10 @@ public final class SettingsActivity extends Activity {
             catch(RuntimeException e) { note.setText("Откройте AVStream заново"); }
             if(!cinema && !Settings.canDrawOverlays(this)) note.setText("Для показа поверх других приложений требуется разрешение Android");
         });
-        row("Очередь UDP",size(sizeIndex())+"   ›",this::sizes);
+        row("Запуск видео",MODES[modeIndex(read("startup.mode"))]+"   ›",this::modes);
         String update=UpdateHub.newer(this);
         row("Обновления",update.isEmpty()?UpdateHub.version(this)+"   ›":"Доступна "+update+"   ›",() -> updates(false));
-        row("Диагностика","›",() -> diagnosis(""));
-        row("Запуск видео",MODES[modeIndex(read("startup.mode"))]+"   ›",this::modes);
+        row("Перезапустить сервер","↻",this::confirmRestart);
         back();
         focus(target);
         if(UpdateHub.checking) {
@@ -183,13 +171,13 @@ public final class SettingsActivity extends Activity {
         }
     }
     private void modes(){
-        restoreFocus=5;
-        section(Page.MODE,"Запуск видео","Для ссылок из каталога. При хорошей скорости быстрый режим открывает плеер после 4 МиБ, сбалансированный — после 8 МиБ. Стабильный ждёт весь буфер.");
-        note.setText("Для 4K и крупных файлов сохраняется полный запас. Выбор действует со следующего запуска.");
+        restoreFocus=2;
+        section(Page.MODE,"Запуск видео","Быстрый режим сокращает ожидание при хорошем соединении. Если видео часто останавливается, выберите стабильный.");
+        note.setText("Выбор действует со следующего запуска из каталога.");
         int active=modeIndex(read("startup.mode"));
         for(int i=0;i<KEYS.length;i++){
             final int n=i;
-            row(MODES[i],i==active?"Выбран":"",()->{if(save("startup.mode",KEYS[n]))root(5);});
+            row(MODES[i],i==active?"Выбран":"",()->{if(save("startup.mode",KEYS[n]))root(2);});
         }
         back(); focus(active);
     }
@@ -203,98 +191,9 @@ public final class SettingsActivity extends Activity {
         }
         back(); focus(active);
     }
-    private void sizes(){
-        restoreFocus=2;
-        section(Page.SIZE,"Очередь UDP","Очередь помогает при коротких всплесках трафика. Изменения применятся в течение нескольких секунд без перезапуска.");
-        note.setText("Рекомендуем 4 МиБ");
-        int active=sizeIndex();
-        height=80;
-        for(int i=0;i<SIZES.length;i++) {
-            int kib=SIZES[i];
-            row(size(i),i==active?"Выбрано":"",() -> {
-                if(save("udp.request",kib+" "+UUID.randomUUID()))root(2);
-            });
-        }
-        back(); focus(active);
-        height=100;
-    }
-    private void diagnosis(String msg) {
-        restoreFocus=4;
-        section(Page.DIAG,"Диагностика","Проверяем сервер…");
-        footer.setText("AVStream "+UpdateHub.version(this)+"\nЯдро MatriX.152   ·   "+(android.os.Process.is64Bit() ? "ARM64" : "ARMv7"));
-        row("Запуск и поток","›",this::stats);
-        row("Перезапустить сервер","↻",this::confirmRestart);
-        back(); focus(0);
-        int id=generation;
-        note.setText(msg);
-        Runnable refresh=new Runnable(){
-            public void run(){
-                if(!valid(id))return;
-                LocalServer.inspect(state -> {
-                    if(!valid(id))return;
-                    String info=state==LocalServer.State.STOPPED ? "Сервер остановлен" :
-                        state==LocalServer.State.UNKNOWN ? "Сервер не отвечает" :
-                        state==LocalServer.State.BUSY ? "Идёт загрузка или просмотр" : "Сервер готов";
-                    String queue=LocalServer.alive()?read("udp.check"):"";
-                    copy.setText(info+"\n127.0.0.1:8090"+(queue.isEmpty()?"":"\n\n"+queue.replace("   ·   ","\n")));
-                    ui.postDelayed(this,3000);
-                });
-            }
-        };
-        refresh.run();
-    }
-    private void stats(){
-        section(Page.STATS,"Запуск и поток","Последний запуск из каталога");
-        footer.setText("Время ответа HTTP измеряется до первой записи данных, без декодирования.");
-        TextView[] values=new TextView[8];
-        String[] names={"Скорость","Пиры  ·  Сиды","Кеш","Полный буфер","До GET от плеера","Ответ на первый GET","GET  ·  Range  ·  HEAD","Макс. ответ  ·  Ошибки"};
-        for(int i=0;i<names.length;i++){
-            LinearLayout l=box(false);
-            l.setPadding(px(36),0,px(36),0);
-            l.addView(label(names[i],30,SOFT,false),new LinearLayout.LayoutParams(0,-1,1));
-            values[i]=label("—",30,MINT,true);
-            l.addView(values[i],-2,-1);
-            rows.addView(l,-1,px(84));
-        }
-        back(); focus(8);
-        int id=generation;
-        Runnable poll=new Runnable(){
-            public void run(){
-                if(!valid(id))return;
-                if(!hasWindowFocus()){ui.postDelayed(this,1500);return;}
-                long run=StartupLog.run;
-                LocalServer.sample(run,s->{
-                    if(!valid(id))return;
-                    if(run!=StartupLog.run){ui.postDelayed(this,500);return;}
-                    copy.setText("Первый пир   "+StartupLog.seconds(StartupLog.peer)
-                        +"\nСписок файлов   "+StartupLog.seconds(StartupLog.metadata)
-                        +"\nВыбор файла   "+StartupLog.seconds(StartupLog.select)
-                        +"\nПорог запуска   "+(StartupLog.target>0?StartupLog.mib(StartupLog.target):"—")
-                        +"\nПредзагрузка   "+StartupLog.seconds(StartupLog.buffer)
-                        +"\nДо плеера   "+StartupLog.seconds(StartupLog.handoff));
-                    if(!s.found){
-                        for(TextView v:values)v.setText("—");
-                        note.setText(run==0?"Пока нет запуска из каталога":"Нет активного потока для этого запуска");
-                    }else{
-                        note.setText(MODES[modeIndex(s.mode)]+" режим");
-                        values[0].setText(StartupLog.mib((long)s.speed)+"/с");
-                        values[1].setText(s.peers+"  ·  "+s.seeds);
-                        values[2].setText(StartupLog.mib(s.filled)+" из "+StartupLog.mib(s.capacity));
-                        values[3].setText(StartupLog.seconds(s.full));
-                        values[4].setText(s.get<0||StartupLog.handoff<0?"—":"≈ "+StartupLog.seconds(
-                            Math.max(0,s.get+StartupLog.select-StartupLog.handoff)));
-                        values[5].setText(StartupLog.seconds(s.first));
-                        values[6].setText(s.gets+"  ·  "+s.ranges+"  ·  "+s.heads);
-                        values[7].setText((s.first<0?"—":StartupLog.seconds(s.max))+"  ·  "+s.errors);
-                    }
-                    ui.postDelayed(this,2000);
-                });
-            }
-        };
-        poll.run();
-    }
     private void confirmRestart(){
         if(restarting)return;
+        restoreFocus=4;
         section(Page.RESTART,"Перезапуск","Используйте, если сервер перестал отвечать. Временные данные и открытые раздачи будут сброшены.");
         row("Перезапустить","↻",() -> {
             if(restarting)return;
@@ -311,7 +210,7 @@ public final class SettingsActivity extends Activity {
                 note.setText("Перезапускаем…");
                 LocalServer.restart(this,msg -> {
                     restarting=false;
-                    if(valid(id))diagnosis(msg);
+                    if(valid(id)){root(4);note.setText(msg);}
                 });
             });
         });
@@ -381,7 +280,7 @@ public final class SettingsActivity extends Activity {
     }
     private static String block(LocalServer.State s){
         return s==LocalServer.State.BUSY?"Дождитесь окончания просмотра и загрузки":
-               s==LocalServer.State.UNKNOWN?"Сервер не отвечает. Проверьте раздел «Диагностика»":"";
+               s==LocalServer.State.UNKNOWN?"Сервер не отвечает. Перезапустите его в настройках.":"";
     }
     private void startDownload(ReleaseClient.Release release) {
         if(transfer!=null || installing)return;

@@ -1,6 +1,6 @@
-# Сборка AVStream 1.8.2 для Android TV
+# Сборка AVStream 1.8.3 для Android TV
 
-Код версии 22. Пакет `ru.aleshkiss.avstream` рассчитан на Android 9 и новее, архитектуры `arm64-v8a` и `armeabi-v7a`. Команды ниже выполняются в PowerShell из корня репозитория. Сборка не требует подключения к телевизору.
+Код версии 23. Пакет `ru.aleshkiss.avstream` рассчитан на Android 9 и новее, архитектуры `arm64-v8a` и `armeabi-v7a`. Команды ниже выполняются в PowerShell из корня репозитория. Сборка не требует подключения к телевизору.
 
 ## Инструменты
 
@@ -10,7 +10,7 @@
 
 ## Подготовка исходников
 
-В [server](server/) находится модифицированный [TorrServer MatriX.152](https://github.com/YouROK/TorrServer/tree/cfefc6c99699471d96d781fe3a3e30f300fc56a5/server). Модуль `server` использует [локальную версию µTP](server/av-utp/) через `replace github.com/anacrolix/utp => ./av-utp`. Готовый файл `core182-arm64` в Git не хранится.
+В [server](server/) находится модифицированный [TorrServer MatriX.152](https://github.com/YouROK/TorrServer/tree/cfefc6c99699471d96d781fe3a3e30f300fc56a5/server). Модуль `server` использует [локальную версию µTP](server/av-utp/) через `replace github.com/anacrolix/utp => ./av-utp`. Готовый файл `core183-arm64` в Git не хранится.
 
 Подготовьте JavaScript веб-интерфейса и зависимости Go. Первый запуск требует доступа к GitHub и источникам модулей Go, если файлов ещё нет локально.
 
@@ -47,16 +47,16 @@ $env:CC = 'clang.exe --target=aarch64-linux-android21'
 $env:CXX = 'clang++.exe --target=aarch64-linux-android21'
 Push-Location server
 try {
-    go build -buildvcs=false -trimpath -tags nosqlite -ldflags '-s -w -checklinkname=0 -buildid=' -o ../core182-arm64 ./cmd
+    go build -buildvcs=false -trimpath -tags nosqlite -ldflags '-s -w -checklinkname=0 -buildid=' -o ../core183-arm64 ./cmd
     if ($LASTEXITCODE) { throw 'Сборка ядра не удалась' }
 } finally {
     Pop-Location
 }
-go version -m ./core182-arm64
-Get-FileHash -Algorithm SHA256 ./core182-arm64
+go version -m ./core183-arm64
+Get-FileHash -Algorithm SHA256 ./core183-arm64
 ```
 
-Контрольная сумма SHA-256 ядра ARM64 версии 1.8.2 равна `9c588a498a8315fa909161fc993b11bc77e2a32fe6ad879ace581269abd7fcd6`. Скрипт `build.mjs` сверяет её с константой `releaseHash`. На результат влияют версии компилятора, NDK, зависимости и содержимое встроенных ресурсов. Если контрольная сумма отличается, проверьте эти параметры. Для локальной проверки собственного ядра можно явно передать его путь через `--core`.
+Контрольная сумма SHA-256 ядра ARM64 версии 1.8.3 равна `d5fd17ae9ccb63581509b68678807b41a9ba55e5aa9ceb1b6891d7ff614ddd02`. Скрипт `build.mjs` сверяет её с константой `releaseHash`. На результат влияют версии компилятора, NDK, зависимости и содержимое встроенных ресурсов. Если контрольная сумма отличается, проверьте эти параметры. Для локальной проверки собственного ядра можно явно передать его путь через `--core`.
 
 Для ARMv7 после сборки ARM64 в том же окне выполните следующие команды. В APK нужны оба файла. Параметр --core меняет только ядро ARM64 при локальной сборке без подписи.
 
@@ -67,7 +67,7 @@ $env:CC = 'clang.exe --target=armv7a-linux-androideabi28'
 $env:CXX = 'clang++.exe --target=armv7a-linux-androideabi28'
 Push-Location server
 try {
-    go build -buildvcs=false -trimpath -tags nosqlite -ldflags '-s -w -checklinkname=0 -buildid=' -o ../core182-armv7 ./cmd
+    go build -buildvcs=false -trimpath -tags nosqlite -ldflags '-s -w -checklinkname=0 -buildid=' -o ../core183-armv7 ./cmd
     if ($LASTEXITCODE) { throw 'Ошибка сборки ARMv7' }
 } finally { Pop-Location }
 ```
@@ -80,15 +80,15 @@ try {
 node build.mjs
 ```
 
-Скрипт запускает четыре теста логики клиента, генерирует ресурсы и манифест, собирает `classes.dex` и `classes2.dex`, упаковывает оба ядра в lib для соответствующих ABI и выводит SHA-256 APK. Этот этап выполняется локально. По умолчанию результат записывается в `dist/AVStream-1.8.2-unsigned.apk`. Существующие файлы сохраняются. Чтобы повторить сборку, укажите новое имя.
+Скрипт запускает четыре теста логики клиента, генерирует ресурсы и манифест, собирает `classes.dex` и `classes2.dex`, упаковывает оба ядра в lib для соответствующих ABI и выводит SHA-256 APK. Этот этап выполняется локально. По умолчанию результат записывается в `dist/AVStream-1.8.3-unsigned.apk`. Существующие файлы сохраняются. Чтобы повторить сборку, укажите новое имя.
 
 ```powershell
-node build.mjs --unsigned --core ./core182-arm64 --out ./dist/AVStream-local-unsigned.apk
+node build.mjs --unsigned --core ./core183-arm64 --out ./dist/AVStream-local-unsigned.apk
 ```
 
 Перед установкой подпишите локальную сборку собственным ключом с помощью `apksigner` из Android SDK. APK с другой подписью не сможет обновить официальный пакет.
 
-Для владельца релизного сертификата предусмотрена команда `node build.mjs --signed`. Она принимает только штатное ядро и требует переменной `AV_SIGNING_DIR` с абсолютным путём к каталогу вне проекта. Упаковщик проверяет сертификат, формирует подпись APK Signature Scheme v2 и проверяет готовый файл `dist/AVStream-1.8.2.apk`. Секреты подписи в репозиторий не входят.
+Для владельца релизного сертификата предусмотрена команда `node build.mjs --signed`. Она принимает только штатное ядро и требует переменной `AV_SIGNING_DIR` с абсолютным путём к каталогу вне проекта. Упаковщик проверяет сертификат, формирует подпись APK Signature Scheme v2 и проверяет готовый файл `dist/AVStream-1.8.3.apk`. Секреты подписи в репозиторий не входят.
 
 ## Как воспроизвести изменения µTP
 

@@ -31,7 +31,7 @@ body.out{opacity:0;transition-duration:.80s}body.out main,body.out footer,body.o
 <main><h1 id="heading"><span id="name"></span></h1><div id="info"></div>
 <div class="progress"><span id="pct"></span><span id="amount"></span></div></main>
 <footer>
-<div class="metrics"><div><small>Скорость</small><strong id="rate"></strong></div><div><small>Сиды</small><strong id="seeds"></strong></div><div><small>Активные пиры</small><strong id="peers"></strong></div><div><small>До старта</small><strong id="eta"></strong></div></div></footer>
+<div class="metrics"><div><small>Скорость</small><strong id="rate"></strong></div><div><small>До старта</small><strong id="eta"></strong></div></div></footer>
 <script>
 const el=id=>document.getElementById(id),put=(id,val)=>el(id).textContent=val,mb=1048576;
 let closing=0,reason='show',retryAt=0,retries=0;
@@ -83,8 +83,8 @@ function render(t,last,mode){
  const total=+t.preload_size||0,done=Math.min(total,+t.preloaded_bytes||0),speed=+t.download_speed||0;
  mean=mean?mean*.68+speed*.32:speed;
  const percent=total?Math.min(100,Math.floor(done*100/total)):0;
- put('status',total?'Заполняем буфер':'Подключаемся к пирам');put('amount',total?(done/mb).toFixed(1).replace('.',',')+' из '+(total/mb).toFixed(0)+' МиБ':'Получаем данные фильма');paintProgress(total?percent:null);
- put('rate',speed?(speed<1000000?Math.ceil(speed/1000)+' КБ/с':(speed/1000000).toFixed(1).replace('.',',')+' МБ/с'):'—');put('seeds',t.connected_seeders||0);put('peers',t.active_peers||0);
+ put('status',total?'Подготавливаем видео':'Подключаемся');put('amount',total?(done/mb).toFixed(1).replace('.',',')+' из '+(total/mb).toFixed(0)+' МиБ':'Получаем данные фильма');paintProgress(total?percent:null);
+ put('rate',speed?(speed<1000000?Math.ceil(speed/1000)+' КБ/с':(speed/1000000).toFixed(1).replace('.',',')+' МБ/с'):'—');
  const secs=Math.ceil((total-done)/mean);put('eta',total&&speed&&secs<=120&&performance.now()-startAt>800?'≈ '+Math.max(1,secs)+' с':'—');
  if(reveal)enter(mode)
 }

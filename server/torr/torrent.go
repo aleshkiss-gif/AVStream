@@ -23,7 +23,7 @@ import (
 )
 
 type Torrent struct {
-	launch   *launchRun
+	launch   *state.Startup
 	Title    string
 	Category string
 	Poster   string
