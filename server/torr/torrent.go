@@ -23,6 +23,7 @@ import (
 )
 
 type Torrent struct {
+	launch   *launchRun
 	Title    string
 	Category string
 	Poster   string
@@ -386,6 +387,7 @@ func (t *Torrent) Status() *state.TorrentStatus {
 	defer t.muTorrent.Unlock()
 
 	st := new(state.TorrentStatus)
+	st.Startup = t.launchSnapshot()
 
 	st.Stat = t.Stat
 	st.StatString = t.Stat.String()

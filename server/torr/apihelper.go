@@ -364,6 +364,10 @@ func WriteStatus(w io.Writer) {
 }
 
 func Preload(torr *Torrent, index int) {
+	PreloadLaunch(torr, index, "", 0)
+}
+
+func PreloadLaunch(torr *Torrent, index int, mode string, id int64) {
 	cache := float32(sets.BTsets.CacheSize)
 	preload := float32(sets.BTsets.PreloadCache)
 	size := int64((cache / 100.0) * preload)
@@ -373,5 +377,5 @@ func Preload(torr *Torrent, index int) {
 	if size > sets.BTsets.CacheSize {
 		size = sets.BTsets.CacheSize
 	}
-	torr.Preload(index, size)
+	torr.preload(index, size, mode, id)
 }

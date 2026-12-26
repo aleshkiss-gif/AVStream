@@ -1,6 +1,7 @@
 package torr
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -32,11 +33,18 @@ func fastStart(length, read int64, elapsed time.Duration) bool {
 }
 
 func (t *Torrent) Preload(index int, size int64) {
+	t.preload(index, size, "", 0)
+}
+
+func (t *Torrent) preload(index int, size int64, mode string, id int64) {
 	if size <= 0 {
 		return
 	}
 
-	if t.Stat == state.TorrentGettingInfo {
+	t.muTorrent.Lock()
+	waiting := t.Stat == state.TorrentGettingInfo
+	t.muTorrent.Unlock()
+	if waiting {
 		if !t.WaitInfo() {
 			return
 		}
@@ -52,6 +60,12 @@ func (t *Torrent) Preload(index int, size int64) {
 	// drop() (Close, "drop all torrents" in SetSettings) sets t.Torrent to nil at any moment,
 	// and "drop all torrents" leaves Stat as is. Use only this pointer below: it stays valid after Drop.
 	torrent := t.Torrent
+	var run *launchRun
+	if id > 0 {
+		run = &launchRun{file: index, began: time.Now(), Startup: state.Startup{ID: id, Mode: mode, GetMS: -1, FirstMS: -1, FullMS: -1}}
+		run.Capacity = int64(settings.BTsets.CacheSize)
+	}
+	t.launch = run
 	t.Stat = state.TorrentPreload
 	t.muTorrent.Unlock()
 
@@ -68,10 +82,16 @@ func (t *Torrent) Preload(index int, size int64) {
 
 	file := t.findFileIndex(torrent, index)
 	if file == nil {
+		if run != nil || len(torrent.Files()) == 0 {
+			return
+		}
 		file = torrent.Files()[0]
 	}
 
 	budget := startupBudget(file.Path(), file.Length(), size)
+	if mode == "stable" {
+		budget = min(file.Length(), size)
+	}
 	adaptive := budget < size && budget == 16<<20 && file.Length() > budget
 	size = budget
 	t.muTorrent.Lock()
@@ -160,6 +180,14 @@ func (t *Torrent) Preload(index int, size int64) {
 	defer readerStart.Close()
 
 	readerStart.SetResponsive()
+	// The catalog WebView closes its connection during early handoff. Let both
+	// reads finish in parallel with playback, but bound their lifetime.
+	ctx := context.Background()
+	if run != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+	}
 	readerStart.SetReadahead(0)
 	readerStartEnd := size - startend
 
@@ -177,12 +205,20 @@ func (t *Torrent) Preload(index int, size int64) {
 
 	var wg sync.WaitGroup
 	var preloadErr error
+	// Give the header first priority, then fetch the index at the tail concurrently.
+	header := make(chan struct{})
+	var once sync.Once
+	startTail := func() { once.Do(func() { close(header) }) }
+	if run == nil {
+		startTail()
+	}
 
 	// Start end range preload if needed
 	if startend > 0 && readerEndStart > readerStartEnd {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			<-header
 
 			// Check if we should still preload
 			t.muTorrent.Lock()
@@ -214,15 +250,15 @@ func (t *Torrent) Preload(index int, size int64) {
 			offset := readerEndStart
 			tmp := make([]byte, 32768)
 			for offset < readerEndEnd {
-				n, err := readerEnd.Read(tmp)
+				n, err := readerEnd.ReadContext(ctx, tmp[:min(int64(len(tmp)), readerEndEnd-offset)])
+				offset += int64(n)
 				if err != nil {
-					if err != io.EOF {
+					if err != io.EOF || offset < readerEndEnd {
 						log.TLogln("Err preload read:", err)
 						preloadErr = err
 					}
 					break
 				}
-				offset += int64(n)
 
 				// Check if we should continue
 				t.muTorrent.Lock()
@@ -258,15 +294,26 @@ func (t *Torrent) Preload(index int, size int64) {
 			break
 		}
 
-		n, err := readerStart.Read(tmp)
-		if err != nil {
+		n, err := readerStart.ReadContext(ctx, tmp[:min(int64(len(tmp)), readerStartEnd-offset)])
+		offset += int64(n)
+		if offset >= 512<<10 {
+			startTail()
+		}
+		if err != nil && offset < readerStartEnd {
 			if err != io.EOF {
 				log.TLogln("Error preload:", err)
 			}
 			break
 		}
-		offset += int64(n)
-		if adaptive && fastStart(file.Length(), offset, time.Since(started)) {
+		if run != nil {
+			t.muTorrent.Lock()
+			run.Head = offset
+			if run.Early == 0 && adaptive {
+				run.Early = earlyBytes(mode, offset, time.Since(started), false)
+			}
+			t.muTorrent.Unlock()
+		}
+		if run == nil && adaptive && fastStart(file.Length(), offset, time.Since(started)) {
 			t.muTorrent.Lock()
 			t.PreloadSize = 8 << 20
 			t.muTorrent.Unlock()
@@ -280,6 +327,7 @@ func (t *Torrent) Preload(index int, size int64) {
 	}
 
 	// Wait for end range preload to complete
+	startTail()
 	wg.Wait()
 
 	// Check if end range preload failed
@@ -290,6 +338,10 @@ func (t *Torrent) Preload(index int, size int64) {
 	// Final log
 	t.muTorrent.Lock()
 	finalStat := t.Stat
+	if run != nil && preloadErr == nil && finalStat == state.TorrentPreload && offset >= readerStartEnd {
+		run.Done = true
+		run.FullMS = time.Since(run.began).Milliseconds()
+	}
 	t.muTorrent.Unlock()
 
 	if finalStat == state.TorrentPreload {

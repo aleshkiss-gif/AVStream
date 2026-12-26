@@ -20,7 +20,7 @@ function setup(overrides={},files=[one],mode='ready'){
  const doc={hidden:false,body:node(),documentElement:node(),getElementById(id){if(!el.has(id))el.set(id,node());return el.get(id)},
   createElement:node,addEventListener:(k,fn)=>events[k]=fn}
  const info={hash,stat:3,name:'Movie',file_stats:files}
- let release
+ let release,run
  const gate=new Promise(r=>release=r)
  const env={document:doc,performance,TextDecoder,atob,Image:class {constructor(){images.push(1)}},AbortController,
   setTimeout:(f,n)=>n<2000?setTimeout(f,2):0,clearTimeout,location:{assign:path=>launched.push(path)},
@@ -30,11 +30,16 @@ function setup(overrides={},files=[one],mode='ready'){
    if(url==='/torrents'){
     if(req.action==='add')return {ok:true,json:async()=>info}
     assert.equal(req.action,'get')
-    return {ok:true,json:async()=>({...info,stat:2,preload_size:100,preloaded_bytes:66})}
+    const startup={...run,head:66,early:mode==='early'?64:0}
+    if(mode==='stale'){startup.id--;startup.early=64}
+    if(mode==='short')startup.early=80
+    return {ok:true,json:async()=>({...info,stat:2,preload_size:100,preloaded_bytes:100,startup})}
    }
-   if(mode==='blocked')await gate
+   const params=new URL(url,'http://localhost').searchParams
+   run={id:Number(params.get('run')),mode:params.get('startup')}
+   if(['blocked','early','stale','short'].includes(mode))await gate
    if(mode==='failed')return {ok:false}
-   return {ok:true,json:async()=>({...info,preload_size:100,preloaded_bytes:105})}
+   return {ok:true,json:async()=>({...info,preload_size:100,preloaded_bytes:105,startup:{...run,done:true}})}
   }}
  env.window=env
  const payload={link:link+'&tr=https://invalid.invalid/',title:'Название',cinema:'on',from:'prisma',...overrides}
@@ -47,7 +52,7 @@ function setup(overrides={},files=[one],mode='ready'){
  assert.equal(a.get('name').textContent,'Фильм <b>текст</b>')
  assert.equal(a.calls[0].req.save_to_db,false)
  assert.equal(a.calls[0].req.link,link)
- assert.equal(a.calls[1].url,'/stream/video.mkv?link='+hash+'&index=7&preload&stat')
+ assert.ok(a.calls[1].url.startsWith('/stream/video.mkv?link='+hash+'&index=7&preload&stat&startup=balanced&run='))
  assert.deepEqual(a.launched,['/stream/video.mkv?link='+hash+'&index=7&play'])
  assert.equal(a.get('pct').textContent,'100%')
 }
@@ -68,4 +73,15 @@ function setup(overrides={},files=[one],mode='ready'){
  const d=setup({},[one],'failed');await pause(20);assert.equal(d.launched.length,0);assert.equal(d.get('choices').children.length,1)
  const e=setup({player:'Встроенный'});await pause(26);assert.equal(e.launched.length,0);assert.ok(e.doc.body.children[0].src.endsWith('&play'))
 }
-console.log('OK: foreground intent, payload, metadata and title, no history, preload before play, D-pad, cancellation, fallback, built-in player')
+for(const bad of ['stale','short']){
+ const a=setup({mode:'fast'},[one],bad)
+ await pause(28);assert.equal(a.launched.length,0)
+ a.release();await pause(24);assert.equal(a.launched.length,1)
+}
+for(const mode of ['fast','balanced','stable']){
+ const a=setup({mode},[one],'early')
+ await pause(28)
+ assert.equal(a.launched.length,mode==='stable'?0:1)
+ a.release();await pause(24);assert.equal(a.launched.length,1)
+}
+console.log('OK: foreground intent, modes, parallel handoff, D-pad, cancellation, fallback, built-in player')

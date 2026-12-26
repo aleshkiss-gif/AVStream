@@ -183,7 +183,13 @@ func stream(c *gin.Context) {
 	}
 	// preload torrent
 	if preload {
-		torr.Preload(tor, index)
+		mode := c.Query("startup")
+		id, _ := strconv.ParseInt(c.Query("run"), 10, 64)
+		if stat && id > 0 && id < 1<<53 && (mode == "fast" || mode == "balanced" || mode == "stable") {
+			torr.PreloadLaunch(tor, index, mode, id)
+		} else {
+			torr.Preload(tor, index)
+		}
 	}
 	// return stat if query
 	if stat {

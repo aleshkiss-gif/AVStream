@@ -113,7 +113,10 @@ function externalClient(payload){
   message('Готовим видео',file.label)
   selected='/stream/video.'+file.ext+'?link='+link.hash+'&index='+file.id
   let result,fail=false,complete=false
-  request(selected+'&preload&stat',null,125000).then(t=>{if(t?.hash?.toLowerCase()===link.hash){result=t;complete=true}else fail=true},()=>{fail=true})
+  const mode=['fast','stable'].includes(input.mode)?input.mode:'balanced'
+  const run=Date.now()
+  mark('select',opened,run)
+  request(selected+'&preload&stat&startup='+mode+'&run='+run,null,125000).then(t=>{if(t?.hash?.toLowerCase()===link.hash){result=t;complete=true}else fail=true},()=>{fail=true})
   const begin=performance.now()
   while(valid(n)&&performance.now()-begin<125000){
    if(fail)break
@@ -122,24 +125,27 @@ function externalClient(payload){
    if(!valid(n))return
    if(t?.hash?.toLowerCase()===link.hash){
     peer(t)
-    const target=Math.min(file.length,Number(t.preload_size)||0)
-    const bytes=Math.max(0,Number(t.preloaded_bytes)||0)
+    const current=t.startup?.id===run && t.startup.mode===mode
+    const early=current && mode!=='stable' && t.startup.early>0 && t.startup.head>=t.startup.early
+    const target=current?Math.min(file.length,Number(early?t.startup.early:t.preload_size)||0):0
+    const bytes=current?Math.max(0,Number(t.startup.head)||0):0
     show({...t,preloaded_bytes:Math.min(bytes,target),preload_size:target})
-    if(complete&&Number(t.stat)===3&&target>0&&bytes>=target){
+    if(current && target>0 && ((early && [2,3].includes(Number(t.stat))) || (t.startup.done && Number(t.stat)===3))){
      paintProgress(100);put('status','Буфер заполнен');put('eta','Готово')
      mark('buffer',begin,target)
      if(valid(n))play()
      return
     }
-    if(t===result)result=null
+    if(t===result)break
    }
-   await sleep(280)
+   await sleep(160)
   }
   if(valid(n))failed('Не удалось заполнить буфер','Проверь доступность раздачи',beginLoad)
  }
  async function beginLoad(){
   const n=++seq;const started=performance.now()
   opened=started;peerSeen=false
+  mark('begin',opened)
   message('Подключаемся к пирам','Получаем список файлов')
   let t
   for(let retry=0;retry<7&&valid(n);retry++){

@@ -419,6 +419,7 @@ const magnet={type:Magnet,super:Act,access:1,interfaces:[],fields:[{name:'owner'
   }
   playerRead(api,p,4);set('player',4)
   text(1,'cinema.mode');act(api,'read',Str,[Ctx,Str],[p,1],2);set('cinema',2)
+  text(1,'startup.mode');act(api,'read',Str,[Ctx,Str],[p,1],2);set('mode',2)
   // Only base64, never raw extras or an incoming URL, enters the page.
   call(JSONObject,'toString',Str,[],[12],0);text(1,'UTF-8')
   call(Str,'getBytes','[B',[Str],[0,1],2);num(3,2)

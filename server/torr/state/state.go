@@ -31,6 +31,7 @@ const (
 )
 
 type TorrentStatus struct {
+	Startup             *Startup    `json:"startup,omitempty"`
 	Title               string      `json:"title"`
 	Category            string      `json:"category"`
 	Poster              string      `json:"poster"`
