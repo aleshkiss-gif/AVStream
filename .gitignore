@@ -11,3 +11,6 @@
 *.key
 .env
 local.properties
+
+/core181-*
+/core-armv7

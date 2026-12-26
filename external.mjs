@@ -86,10 +86,18 @@ function externalClient(payload){
   if(t?.hash?.toLowerCase()!==link.hash)throw Error('wrong stream')
   return t
  }
+ let opened=0,peerSeen=false
+ function mark(stage,from,bytes=0){
+  console.info('AVStart '+stage+' '+Math.round(performance.now()-from)+' '+bytes)
+ }
+ function peer(t){
+  if(!peerSeen && Number(t?.active_peers)>0){peerSeen=true;mark('peer',opened)}
+ }
  function play(){
   if(stopped||sending||document.hidden||!selected)return
   const path=selected+'&play'
   sending=true
+  mark('handoff',opened)
   if(input.player==='Встроенный'){
    const v=document.createElement('video');v.src=path;v.controls=true;v.autoplay=true
    v.onerror=()=>{v.onerror=null;v.remove();failed('Не удалось открыть видео','Проверь выбор плеера в AVStream',play)}
@@ -113,12 +121,13 @@ function externalClient(payload){
    try{t=complete&&result?result:await state()}catch{}
    if(!valid(n))return
    if(t?.hash?.toLowerCase()===link.hash){
+    peer(t)
     const target=Math.min(file.length,Number(t.preload_size)||0)
     const bytes=Math.max(0,Number(t.preloaded_bytes)||0)
     show({...t,preloaded_bytes:Math.min(bytes,target),preload_size:target})
     if(complete&&Number(t.stat)===3&&target>0&&bytes>=target){
      paintProgress(100);put('status','Буфер заполнен');put('eta','Готово')
-     await sleep(simple?0:680)
+     mark('buffer',begin,target)
      if(valid(n))play()
      return
     }
@@ -130,6 +139,7 @@ function externalClient(payload){
  }
  async function beginLoad(){
   const n=++seq;const started=performance.now()
+  opened=started;peerSeen=false
   message('Подключаемся к пирам','Получаем список файлов')
   let t
   for(let retry=0;retry<7&&valid(n);retry++){
@@ -143,7 +153,9 @@ function externalClient(payload){
   if(!valid(n))return
   if(t?.hash?.toLowerCase()!==link.hash){failed('Раздача недоступна','Проверь, запущен ли сервер AVStream',beginLoad);return}
   while(valid(n)&&performance.now()-started<65000){
+   peer(t)
    if(t?.file_stats?.length){
+    mark('metadata',opened)
     const files=playableFiles(t.file_stats)
     if(!files.length){failed('Нет видеофайлов','Нажми «Назад» для выбора другой раздачи');return}
     if(!movie.title){

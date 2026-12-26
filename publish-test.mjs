@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto'
 import path from 'node:path'
 import {inspect, publish, publicText, readIdentity} from './publish.mjs'
 
-const apk = process.argv[2] || path.join(import.meta.dirname,'dist','AVStream-1.8.0.apk')
-const version=process.argv[3] || '1.8.0', code=Number(process.argv[4] || 20)
+const apk = process.argv[2] || path.join(import.meta.dirname,'dist','AVStream-1.8.1.apk')
+const version=process.argv[3] || '1.8.1', code=Number(process.argv[4] || 21)
 const real=inspect(apk,version,code)
 assert.equal(real.sha, createHash('sha256').update(real.bytes).digest('hex'))
 assert.deepEqual(readIdentity(real.bytes),{

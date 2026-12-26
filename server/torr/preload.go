@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,11 +18,23 @@ import (
 	"github.com/anacrolix/torrent"
 )
 
+// Retain the configured budget for UHD or large files. Never raise a user's limit.
+func startupBudget(path string, length, limit int64) int64 {
+	name := strings.ToLower(path)
+	if length >= 8<<30 || strings.Contains(name, "2160") || strings.Contains(name, "4k") || strings.Contains(name, "uhd") || strings.Contains(name, "4320") {
+		return min(length, limit)
+	}
+	return min(length, limit, 16<<20)
+}
+
+func fastStart(length, read int64, elapsed time.Duration) bool {
+	return length <= 2<<30 && read >= 6<<20 && elapsed <= 2*time.Second
+}
+
 func (t *Torrent) Preload(index int, size int64) {
 	if size <= 0 {
 		return
 	}
-	t.PreloadSize = size
 
 	if t.Stat == state.TorrentGettingInfo {
 		if !t.WaitInfo() {
@@ -58,9 +71,12 @@ func (t *Torrent) Preload(index int, size int64) {
 		file = torrent.Files()[0]
 	}
 
-	if size > file.Length() {
-		size = file.Length()
-	}
+	budget := startupBudget(file.Path(), file.Length(), size)
+	adaptive := budget < size && budget == 16<<20 && file.Length() > budget
+	size = budget
+	t.muTorrent.Lock()
+	t.PreloadSize = size
+	t.muTorrent.Unlock()
 
 	if torrent.Info() == nil {
 		return
@@ -129,6 +145,12 @@ func (t *Torrent) Preload(index int, size int64) {
 	if startend < 8<<20 {
 		startend = 8 << 20
 	}
+	if adaptive {
+		startend = 2 << 20
+	}
+	if size <= startend || size == file.Length() {
+		startend = 0
+	}
 
 	readerStart := file.NewReader()
 	if readerStart == nil {
@@ -157,7 +179,7 @@ func (t *Torrent) Preload(index int, size int64) {
 	var preloadErr error
 
 	// Start end range preload if needed
-	if readerEndStart > readerStartEnd {
+	if startend > 0 && readerEndStart > readerStartEnd {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -191,7 +213,7 @@ func (t *Torrent) Preload(index int, size int64) {
 
 			offset := readerEndStart
 			tmp := make([]byte, 32768)
-			for offset+int64(len(tmp)) < readerEndEnd {
+			for offset < readerEndEnd {
 				n, err := readerEnd.Read(tmp)
 				if err != nil {
 					if err != io.EOF {
@@ -224,7 +246,8 @@ func (t *Torrent) Preload(index int, size int64) {
 
 	offset := int64(0)
 	tmp := make([]byte, 32768)
-	for offset+int64(len(tmp)) < readerStartEnd {
+	started := time.Now()
+	for offset < readerStartEnd {
 		// Check if we should continue
 		t.muTorrent.Lock()
 		shouldContinue := t.Stat == state.TorrentPreload
@@ -243,6 +266,12 @@ func (t *Torrent) Preload(index int, size int64) {
 			break
 		}
 		offset += int64(n)
+		if adaptive && fastStart(file.Length(), offset, time.Since(started)) {
+			t.muTorrent.Lock()
+			t.PreloadSize = 8 << 20
+			t.muTorrent.Unlock()
+			break
+		}
 
 		if readahead > 0 && readerStartEnd-(offset+int64(len(tmp))) < readahead {
 			readahead = 0

@@ -7,15 +7,15 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 
 const root = import.meta.dirname
-const version = '1.8.0'
-const code = '20'
-const releaseHash = '0a8150138d323b4c095ce2ab54058bd48067922c458c30cf09885082e8c12c2e'
+const version = '1.8.1'
+const code = '21'
+const releaseHash = '427a63817816d0912423233dcc2e7826dbfacb5b278582163d7251d0184dba22'
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 
 function readCore(custom) {
-  const file = custom ? path.resolve(custom) : path.join(root, 'AVStream-core-arm64')
+  const file = custom ? path.resolve(custom) : path.join(root, 'core181-arm64')
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile())
-    throw Error('Ядро не найдено. Соберите AVStream-core-arm64 по инструкции в core-build.md.')
+    throw Error('Ядро не найдено. Соберите core181-arm64 по инструкции в core-build.md.')
   const bytes = fs.readFileSync(file)
   // Android uses a little-endian 64-bit AArch64 position-independent executable.
   if (bytes.length < 64 || bytes.toString('hex', 0, 7) !== '7f454c46020101' ||
@@ -69,6 +69,10 @@ function main() {
   }
 
   const core = readCore(values.core)
+  const arm = fs.readFileSync(path.join(root, 'core181-armv7'))
+  if (arm.toString('hex',0,7) !== '7f454c46010101' || arm.readUInt16LE(16) !== 3 ||
+      arm.readUInt16LE(18) !== 40 || sha256(arm) !== '843318998fede6076c028fec126c43cc92fc5c58e7f97ef9980f4574df810580')
+    throw Error('Unexpected ARMv7 core')
   for (const test of ['magnet', 'files', 'external', 'cinema']) run(test + '-test.mjs')
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'avstream-'))
   try {
@@ -76,6 +80,9 @@ function main() {
     const lib = path.join(stage, 'lib', 'arm64-v8a')
     const apk = path.join(temp, name)
     fs.mkdirSync(lib, { recursive: true })
+    const lib32 = path.join(stage, 'lib', 'armeabi-v7a')
+    fs.mkdirSync(lib32, {recursive:true})
+    fs.writeFileSync(path.join(lib32, 'libtorrserver.so'), arm, {flag:'wx'})
     fs.writeFileSync(path.join(lib, 'libtorrserver.so'), core, { flag: 'wx' })
     run('app.mjs', stage)
     run('manifest.mjs', stage)

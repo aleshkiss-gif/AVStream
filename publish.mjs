@@ -16,7 +16,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 function requireThat(ok, why) { if (!ok) throw Error(why) }
 
 const usage = [
-  'node publish.mjs --apk AVStream-1.8.0.apk --version 1.8.0 --code 20',
+  'node publish.mjs --apk AVStream-1.8.1.apk --version 1.8.1 --code 21',
   'Без --publish выполняется только проверка локальных файлов.',
   'Для публикации в ' + repository + ' дополнительно укажите',
   '--publish --notes notes.txt --reviewed-source https://github.com/' + repository + '/tree/<SHA>',
@@ -33,7 +33,7 @@ function manifestBytes(apk) {
   const names = new Set()
   let manifest
   let at = u32(end + 16)
-  const accepted = /^(?:AndroidManifest\.xml|classes(?:[2-9]|[1-9]\d+)?\.dex|lib\/arm64-v8a\/libtorrserver\.so|resources\.arsc|res\/drawable\/(?:av_stream|tv_banner|status_icon|cinema_bg)\.png)$/
+  const accepted = /^(?:AndroidManifest\.xml|classes(?:[2-9]|[1-9]\d+)?\.dex|lib\/(?:arm64-v8a|armeabi-v7a)\/libtorrserver\.so|resources\.arsc|res\/drawable\/(?:av_stream|tv_banner|status_icon|cinema_bg)\.png)$/
   for (let i=0; i<u16(end+10); ++i) {
     const local = u32(at+42), len = u16(at+28)
     const name = apk.toString('utf8',at+46,at+46+len)
@@ -48,7 +48,7 @@ function manifestBytes(apk) {
     }
     at += 46+len+u16(at+30)+u16(at+32)
   }
-  requireThat(at === end && manifest && names.has('classes.dex') && names.has('lib/arm64-v8a/libtorrserver.so'),
+  requireThat(at === end && manifest && names.has('classes.dex') && names.has('lib/armeabi-v7a/libtorrserver.so') && names.has('lib/arm64-v8a/libtorrserver.so'),
     'В APK отсутствуют компоненты AVStream.')
   return manifest
 }

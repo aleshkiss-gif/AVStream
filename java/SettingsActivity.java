@@ -202,7 +202,7 @@ public final class SettingsActivity extends Activity {
     private void diagnosis(String msg) {
         restoreFocus=4;
         section(Page.DIAG,"Диагностика","Проверяем сервер…");
-        footer.setText("AVStream "+UpdateHub.version(this)+"\nЯдро MatriX.152   ·   ARM64");
+        footer.setText("AVStream "+UpdateHub.version(this)+"\nЯдро MatriX.152   ·   "+(android.os.Process.is64Bit() ? "ARM64" : "ARMv7"));
         row("Перезапустить сервер","↻",this::confirmRestart);
         back(); focus(1);
         int id=generation;

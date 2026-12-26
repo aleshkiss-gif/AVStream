@@ -430,6 +430,8 @@ const magnet={type:Magnet,super:Act,access:1,interfaces:[],fields:[{name:'owner'
   num(5,0);for(const n of ['setAllowFileAccess','setAllowContentAccess','setDomStorageEnabled','setMediaPlaybackRequiresUserGesture'])call(WS,n,V,[Z],[4,5])
   num(5,2);call(WS,'setCacheMode',V,[I],[4,5])
   newObj(4,Links);init(Links,[],[4]);call(WV,'setWebViewClient',V,[WC],[3,4])
+  const timing=pkg+'StartupLog;'
+  newObj(4,timing);init(timing,[],[4]);call(WV,'setWebChromeClient',V,[CC],[3,4])
   call(Act,'setContentView',V,[View],[p,3])
   num(4,1);call(View,'setFocusableInTouchMode',V,[Z],[3,4]);call(View,'requestFocus',Z,[],[3])
   text(4,pageStart);call(Str,'concat',Str,[Str],[4,13],5);text(4,pageEnd);call(Str,'concat',Str,[Str],[5,4],5)
